@@ -1,5 +1,6 @@
 package com.foodorder.cli;
 
+import com.foodorder.model.Cart;
 import com.foodorder.service.OrderService;
 import com.foodorder.payment.CardProcessorAdapter;
 import com.foodorder.payment.MockCardProcessor;
@@ -91,6 +92,60 @@ class FoodOrderingCliTest {
             assertTrue(displayed.contains("Checkout failed: Card payment declined"));
             assertTrue(displayed.contains("Burger x1 — INR 120.00"));
             assertFalse(displayed.contains("Order: "));
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+        }
+    }
+
+    @Test
+    void cliCanUpdateAnOrderStatusAndFindTheUpdatedStatus() {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        var output = new ByteArrayOutputStream();
+        var orderService = new OrderService();
+        var cart = new Cart();
+        cart.add(orderService.findMenuItem(1), 1);
+        var order = orderService.placeOrder(cart);
+        var input = new ByteArrayInputStream(("6\n" + order.id() + "\n1\n5\n"
+                + order.id() + "\n0\n").getBytes(StandardCharsets.UTF_8));
+
+        try {
+            System.setIn(input);
+            System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+            new FoodOrderingCli(orderService, new CheckoutFacade(orderService), approvedPaymentOptions()).run();
+
+            String displayed = output.toString(StandardCharsets.UTF_8);
+            assertTrue(displayed.contains("Order status updated: PREPARING"));
+            assertTrue(displayed.contains("Status: PREPARING"));
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+        }
+    }
+
+    @Test
+    void cliReportsAnInvalidStatusTransitionAndKeepsTheStatus() {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        var output = new ByteArrayOutputStream();
+        var orderService = new OrderService();
+        var cart = new Cart();
+        cart.add(orderService.findMenuItem(1), 1);
+        var order = orderService.placeOrder(cart);
+        var input = new ByteArrayInputStream(("6\n" + order.id() + "\n2\n5\n"
+                + order.id() + "\n0\n").getBytes(StandardCharsets.UTF_8));
+
+        try {
+            System.setIn(input);
+            System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+            new FoodOrderingCli(orderService, new CheckoutFacade(orderService), approvedPaymentOptions()).run();
+
+            String displayed = output.toString(StandardCharsets.UTF_8);
+            assertTrue(displayed.contains("Error: Cannot dispatch an order in PLACED state"));
+            assertTrue(displayed.contains("Status: PLACED"));
         } finally {
             System.setIn(originalIn);
             System.setOut(originalOut);

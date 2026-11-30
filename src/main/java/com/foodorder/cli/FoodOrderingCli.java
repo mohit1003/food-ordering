@@ -35,7 +35,7 @@ public class FoodOrderingCli {
     public void run() {
         System.out.println("Welcome to Food Ordering Simulator! Prices are in INR.");
         while (true) {
-            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n0. Exit");
+            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n0. Exit");
             System.out.print("> ");
             if (!input.hasNextLine()) return;
             try {
@@ -52,10 +52,11 @@ public class FoodOrderingCli {
                         if (order != null) printOrder(order);
                     }
                     case "5" -> findOrder();
+                    case "6" -> updateOrderStatus();
                     case "0" -> { return; }
                     default -> System.out.println("Choose an option from the menu.");
                 }
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException | IllegalStateException e) {
                 System.out.println("Error: " + e.getMessage());
             }
         }
@@ -151,6 +152,28 @@ public class FoodOrderingCli {
         System.out.print("Order UUID: ");
         service.findOrder(UUID.fromString(input.nextLine().trim()))
                 .ifPresentOrElse(this::printOrder, () -> System.out.println("Order not found."));
+    }
+
+    private void updateOrderStatus() {
+        System.out.print("Order UUID: ");
+        UUID id = UUID.fromString(input.nextLine().trim());
+        Order order = service.findOrder(id).orElse(null);
+        if (order == null) {
+            System.out.println("Order not found.");
+            return;
+        }
+
+        System.out.println("Current status: " + order.status());
+        System.out.println("Action: 1. Prepare  2. Dispatch  3. Deliver  4. Cancel");
+        System.out.print("> ");
+        switch (input.nextLine().trim()) {
+            case "1" -> order.prepare();
+            case "2" -> order.dispatch();
+            case "3" -> order.deliver();
+            case "4" -> order.cancel();
+            default -> throw new IllegalArgumentException("Choose an action from 1 to 4");
+        }
+        System.out.println("Order status updated: " + order.status());
     }
 
     private void printOrder(Order order) {
