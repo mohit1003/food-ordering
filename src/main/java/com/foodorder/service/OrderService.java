@@ -1,6 +1,7 @@
 package com.foodorder.service;
 
 import com.foodorder.model.*;
+import com.foodorder.notification.OrderObserver;
 import com.foodorder.pricing.DiscountStrategy;
 import com.foodorder.pricing.NoDiscountStrategy;
 import java.math.BigDecimal;
@@ -18,12 +19,27 @@ public class OrderService {
                     List.of(MenuAddOn.CHEESE)),
             new MenuItem(5, "Lemonade", new BigDecimal("50.00")));
     private final Map<UUID, Order> orders = new LinkedHashMap<>();
+    private final List<OrderObserver> orderObservers = new ArrayList<>();
 
     public List<MenuItem> menu() { return menu; }
 
     public MenuItem findMenuItem(int id) {
         return menu.stream().filter(item -> item.id() == id).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Menu item not found"));
+    }
+
+    public void subscribeToOrderUpdates(OrderObserver observer) {
+        Objects.requireNonNull(observer, "Observer is required");
+        if (orderObservers.contains(observer)) {
+            return;
+        }
+        orderObservers.add(observer);
+        orders.values().forEach(order -> order.subscribe(observer));
+    }
+
+    public void unsubscribeFromOrderUpdates(OrderObserver observer) {
+        orderObservers.remove(observer);
+        orders.values().forEach(order -> order.unsubscribe(observer));
     }
 
     public Order placeOrder(Cart cart) {
@@ -54,6 +70,7 @@ public class OrderService {
                 .deliveryInstructions(deliveryInstructions)
                 .build();
 
+        List.copyOf(orderObservers).forEach(order::subscribe);
         orders.put(order.id(), order);
         cart.clear();
         return order;

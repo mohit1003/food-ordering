@@ -1,7 +1,11 @@
 package com.foodorder.model;
 
+import com.foodorder.notification.OrderObserver;
+import com.foodorder.notification.OrderStatusChangedEvent;
+
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -15,7 +19,7 @@ public final class Order {
     private final String contactPerson;
     private final String deliveryInstructions;
     private OrderState state;
-
+    private final List<OrderObserver> observers = new ArrayList<>();
     public Order(UUID id, List<CartItem> items, Instant createdAt) {
         this(id, items, createdAt, BigDecimal.ZERO, null, null, null);
     }
@@ -90,8 +94,19 @@ public final class Order {
     }
 
     void changeState(OrderState newState) {
-        state = Objects.requireNonNull(newState, "New order state is required");
+
+        Objects.requireNonNull(newState, "New order state is required");
+        String  previousState = state.name();
+        state = newState;
+
+        var event = new OrderStatusChangedEvent(id, customerName,previousState,state.name());
+
+        for(OrderObserver observer : List.copyOf(observers)) {
+            observer.onStatusChanged(event);
+        }
     }
+
+
 
     public BigDecimal total() {
         return subtotal().subtract(discount);
@@ -125,6 +140,17 @@ public final class Order {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public void subscribe(OrderObserver observer) {
+        Objects.requireNonNull(observer,"Observer is required");
+        if(!observers.contains(observer)) {
+            observers.add(observer);
+        }
+    }
+
+    public void unsubscribe(OrderObserver observer) {
+        observers.remove(observer);
     }
 
     public static final class Builder {
