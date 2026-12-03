@@ -1,5 +1,8 @@
 package com.foodorder.cli;
 
+import com.foodorder.command.AddItemCommand;
+import com.foodorder.command.CartCommandHistory;
+import com.foodorder.command.RemoveItemCommand;
 import com.foodorder.model.*;
 import com.foodorder.payment.PaymentOption;
 import com.foodorder.pricing.DiscountStrategy;
@@ -9,6 +12,9 @@ import com.foodorder.pricing.PercentageDiscountStrategy;
 import com.foodorder.service.CheckoutFacade;
 import com.foodorder.service.CheckoutResult;
 import com.foodorder.service.OrderService;
+import com.foodorder.refund.RefundResult;
+import com.foodorder.refund.RefundService;
+import com.foodorder.refund.UserRole;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -19,14 +25,17 @@ public class FoodOrderingCli {
     private final OrderService service;
     private final CheckoutFacade checkoutFacade;
     private final List<PaymentOption> paymentOptions;
+    private final RefundService refundService;
     private final Cart cart = new Cart();
+    private final CartCommandHistory cartCommandHistory = new CartCommandHistory();
     private final Scanner input = new Scanner(System.in);
 
     public FoodOrderingCli(OrderService service, CheckoutFacade checkoutFacade,
-                           List<PaymentOption> paymentOptions) {
+                           List<PaymentOption> paymentOptions, RefundService refundService) {
         this.service = Objects.requireNonNull(service, "Order service is required");
         this.checkoutFacade = Objects.requireNonNull(checkoutFacade, "Checkout facade is required");
         this.paymentOptions = List.copyOf(paymentOptions);
+        this.refundService = Objects.requireNonNull(refundService, "Refund service is required");
         if (this.paymentOptions.isEmpty()) {
             throw new IllegalArgumentException("At least one payment option is required");
         }
@@ -35,7 +44,7 @@ public class FoodOrderingCli {
     public void run() {
         System.out.println("Welcome to Food Ordering Simulator! Prices are in INR.");
         while (true) {
-            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n0. Exit");
+            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n7. Remove cart line\n8. Undo cart action\n9. Refund order\n0. Exit");
             System.out.print("> ");
             if (!input.hasNextLine()) return;
             try {
@@ -49,14 +58,20 @@ public class FoodOrderingCli {
                     }
                     case "4" -> {
                         Order order = checkout();
-                        if (order != null) printOrder(order);
+                        if (order != null) {
+                            cartCommandHistory.clear();
+                            printOrder(order);
+                        }
                     }
                     case "5" -> findOrder();
                     case "6" -> updateOrderStatus();
+                    case "7" -> removeCartLine();
+                    case "8" -> undoCartAction();
+                    case "9" -> refundOrder();
                     case "0" -> { return; }
                     default -> System.out.println("Choose an option from the menu.");
                 }
-            } catch (IllegalArgumentException | IllegalStateException e) {
+            } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
                 System.out.println("Error: " + e.getMessage());
             }
         }
@@ -139,8 +154,31 @@ public class FoodOrderingCli {
             }
         }
 
-        cart.add(item, quantity);
+        cartCommandHistory.execute(new AddItemCommand(cart, item, quantity));
         System.out.println("Added to cart.");
+    }
+
+    private void removeCartLine() {
+        List<CartItem> items = cart.items();
+        if (items.isEmpty()) {
+            throw new IllegalArgumentException("Your cart is empty");
+        }
+
+        printItems(items);
+        System.out.print("Cart line number to remove: ");
+        int lineNumber = Integer.parseInt(input.nextLine().trim());
+        cartCommandHistory.execute(new RemoveItemCommand(cart, lineNumber - 1));
+        System.out.println("Cart line removed.");
+    }
+
+    private void undoCartAction() {
+        if (cartCommandHistory.undo()) {
+            System.out.println("Last cart action undone.");
+            printItems(cart.items());
+            System.out.printf("Total: INR %.2f%n", cart.total());
+        } else {
+            System.out.println("There is no cart action to undo.");
+        }
     }
 
     private boolean confirm(String prompt) {
@@ -174,6 +212,33 @@ public class FoodOrderingCli {
             default -> throw new IllegalArgumentException("Choose an action from 1 to 4");
         }
         System.out.println("Order status updated: " + order.status());
+    }
+
+    private void refundOrder() {
+        System.out.print("Order UUID: ");
+        UUID id = UUID.fromString(input.nextLine().trim());
+        Order order = service.findOrder(id).orElse(null);
+        if (order == null) {
+            System.out.println("Order not found.");
+            return;
+        }
+
+        System.out.print("Refund amount (INR): ");
+        BigDecimal amount = new BigDecimal(input.nextLine().trim());
+        UserRole requesterRole = selectRefundRole();
+        RefundResult result = refundService.refund(order, amount, requesterRole);
+        System.out.println((result.approved() ? "Refund approved: " : "Refund declined: ")
+                + result.message());
+    }
+
+    private UserRole selectRefundRole() {
+        System.out.println("Simulated caller role: 1. Customer  2. Admin");
+        System.out.print("> ");
+        return switch (input.nextLine().trim()) {
+            case "1" -> UserRole.CUSTOMER;
+            case "2" -> UserRole.ADMIN;
+            default -> throw new IllegalArgumentException("Choose role 1 or 2");
+        };
     }
 
     private void printOrder(Order order) {

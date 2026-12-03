@@ -1,6 +1,7 @@
 package com.foodorder.cli;
 
 import com.foodorder.model.Cart;
+import com.foodorder.model.Order;
 import com.foodorder.service.OrderService;
 import com.foodorder.payment.CardProcessorAdapter;
 import com.foodorder.payment.MockCardProcessor;
@@ -8,6 +9,8 @@ import com.foodorder.payment.MockWalletClient;
 import com.foodorder.payment.PaymentOption;
 import com.foodorder.payment.WalletProviderAdapter;
 import com.foodorder.service.CheckoutFacade;
+import com.foodorder.refund.AdminRefundProxy;
+import com.foodorder.refund.RefundServiceImpl;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -114,7 +117,7 @@ class FoodOrderingCliTest {
             System.setIn(input);
             System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
 
-            new FoodOrderingCli(orderService, new CheckoutFacade(orderService), approvedPaymentOptions()).run();
+            newCli(orderService, approvedPaymentOptions()).run();
 
             String displayed = output.toString(StandardCharsets.UTF_8);
             assertTrue(displayed.contains("Order status updated: PREPARING"));
@@ -141,11 +144,59 @@ class FoodOrderingCliTest {
             System.setIn(input);
             System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
 
-            new FoodOrderingCli(orderService, new CheckoutFacade(orderService), approvedPaymentOptions()).run();
+            newCli(orderService, approvedPaymentOptions()).run();
 
             String displayed = output.toString(StandardCharsets.UTF_8);
             assertTrue(displayed.contains("Error: Cannot dispatch an order in PLACED state"));
             assertTrue(displayed.contains("Status: PLACED"));
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+        }
+    }
+
+    @Test
+    void customerCannotRefundAnOrderThroughTheCli() {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        var output = new ByteArrayOutputStream();
+        var orderService = new OrderService();
+        Order order = createOrder(orderService);
+        var input = new ByteArrayInputStream(("9\n" + order.id() + "\n50.00\n1\n0\n")
+                .getBytes(StandardCharsets.UTF_8));
+
+        try {
+            System.setIn(input);
+            System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+            newCli(orderService, approvedPaymentOptions()).run();
+
+            String displayed = output.toString(StandardCharsets.UTF_8);
+            assertTrue(displayed.contains("Error: Only an admin can issue refunds"));
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+        }
+    }
+
+    @Test
+    void adminCanRefundAnOrderThroughTheCli() {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        var output = new ByteArrayOutputStream();
+        var orderService = new OrderService();
+        Order order = createOrder(orderService);
+        var input = new ByteArrayInputStream(("9\n" + order.id() + "\n50.00\n2\n0\n")
+                .getBytes(StandardCharsets.UTF_8));
+
+        try {
+            System.setIn(input);
+            System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+            newCli(orderService, approvedPaymentOptions()).run();
+
+            String displayed = output.toString(StandardCharsets.UTF_8);
+            assertTrue(displayed.contains("Refund approved: Refund is approved"));
         } finally {
             System.setIn(originalIn);
             System.setOut(originalOut);
@@ -172,6 +223,17 @@ class FoodOrderingCliTest {
 
     private static FoodOrderingCli newCli(List<PaymentOption> paymentOptions) {
         var orderService = new OrderService();
-        return new FoodOrderingCli(orderService, new CheckoutFacade(orderService), paymentOptions);
+        return newCli(orderService, paymentOptions);
+    }
+
+    private static FoodOrderingCli newCli(OrderService orderService, List<PaymentOption> paymentOptions) {
+        return new FoodOrderingCli(orderService, new CheckoutFacade(orderService), paymentOptions,
+                new AdminRefundProxy(new RefundServiceImpl()));
+    }
+
+    private static Order createOrder(OrderService orderService) {
+        var cart = new Cart();
+        cart.add(orderService.findMenuItem(1), 1);
+        return orderService.placeOrder(cart);
     }
 }
