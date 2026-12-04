@@ -4,27 +4,31 @@ import com.foodorder.model.*;
 import com.foodorder.notification.OrderObserver;
 import com.foodorder.pricing.DiscountStrategy;
 import com.foodorder.pricing.NoDiscountStrategy;
+import com.foodorder.restaurent.DefaultRestaurant;
+import com.foodorder.restaurent.Restaurant;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 
 public class OrderService {
-    private final List<MenuItem> menu = List.of(
-            new MenuItem(1, "Burger", new BigDecimal("120.00"),
-                    List.of(MenuAddOn.CHEESE, MenuAddOn.EXTRA_PATTY)),
-            new MenuItem(2, "Pizza", new BigDecimal("250.00"),
-                    List.of(MenuAddOn.CHEESE)),
-            new MenuItem(3, "Fries", new BigDecimal("80.00"), List.of(MenuAddOn.PERIPERI)),
-            new MenuItem(4, "Sandwich", new BigDecimal("100.00"),
-                    List.of(MenuAddOn.CHEESE)),
-            new MenuItem(5, "Lemonade", new BigDecimal("50.00")));
+    private Restaurant restaurant = null;
     private final Map<UUID, Order> orders = new LinkedHashMap<>();
     private final List<OrderObserver> orderObservers = new ArrayList<>();
 
-    public List<MenuItem> menu() { return menu; }
+    public OrderService() {
+       this(new DefaultRestaurant());
+    }
+    public OrderService(Restaurant restaurant) {
+        this.restaurant = Objects.requireNonNull(restaurant, "Restaurant is required");
+    }
+
+    public List<MenuItem> menu() {
+        return restaurant.menu();
+    }
 
     public MenuItem findMenuItem(int id) {
-        return menu.stream().filter(item -> item.id() == id).findFirst()
+        return menu().stream().filter(item -> item.id() == id).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Menu item not found"));
     }
 
