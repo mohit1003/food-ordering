@@ -3,6 +3,9 @@ package com.foodorder.cli;
 import com.foodorder.command.AddItemCommand;
 import com.foodorder.command.CartCommandHistory;
 import com.foodorder.command.RemoveItemCommand;
+import com.foodorder.meal.MealFactory;
+import com.foodorder.meal.NonVegetarianMealFactory;
+import com.foodorder.meal.VegetarianFactory;
 import com.foodorder.model.*;
 import com.foodorder.payment.PaymentOption;
 import com.foodorder.pricing.DiscountStrategy;
@@ -44,7 +47,7 @@ public class FoodOrderingCli {
     public void run() {
         System.out.println("Welcome to Food Ordering Simulator! Prices are in INR.");
         while (true) {
-            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n7. Remove cart line\n8. Undo cart action\n9. Refund order\n0. Exit");
+            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n7. Remove cart line\n8. Undo cart action\n9. Refund order\n10. Add meal bundle\n0. Exit");
             System.out.print("> ");
             if (!input.hasNextLine()) return;
             try {
@@ -68,6 +71,7 @@ public class FoodOrderingCli {
                     case "7" -> removeCartLine();
                     case "8" -> undoCartAction();
                     case "9" -> refundOrder();
+                    case "10" -> addMealBundle();
                     case "0" -> { return; }
                     default -> System.out.println("Choose an option from the menu.");
                 }
@@ -156,6 +160,31 @@ public class FoodOrderingCli {
 
         cartCommandHistory.execute(new AddItemCommand(cart, item, quantity));
         System.out.println("Added to cart.");
+    }
+
+    private void addMealBundle() {
+        System.out.println("Meal type: 1. Vegetarian  2. Non-vegetarian");
+        System.out.print("> ");
+        MealFactory factory;
+        String mealName;
+        switch (input.nextLine().trim()) {
+            case "1" -> {
+                factory = new VegetarianFactory();
+                mealName = "Vegetarian Meal";
+            }
+            case "2" -> {
+                factory = new NonVegetarianMealFactory();
+                mealName = "Non-vegetarian Meal";
+            }
+            default -> throw new IllegalArgumentException("Choose 1 or 2 for the meal type");
+        }
+
+        PricedItem meal = factory.createMeal(mealName);
+
+        System.out.print("Quantity: ");
+        int quantity = Integer.parseInt(input.nextLine().trim());
+        cartCommandHistory.execute(new AddItemCommand(cart, meal, quantity));
+        System.out.printf("Added %s to cart for INR %.2f each.%n", meal.name(), meal.price());
     }
 
     private void removeCartLine() {
