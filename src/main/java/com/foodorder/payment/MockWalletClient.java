@@ -1,5 +1,7 @@
 package com.foodorder.payment;
 
+import com.foodorder.config.AppConfig;
+
 import java.math.BigDecimal;
 
 public class MockWalletClient {
@@ -10,7 +12,7 @@ public class MockWalletClient {
     }
 
     public String sendMoney(String currencyCode, String amount) {
-        if (!paymentsEnabled || !"INR".equals(currencyCode)) {
+        if (!paymentsEnabled || !AppConfig.INSTANCE.currencyCode().equals(currencyCode)) {
             return "DECLINED";
         }
 

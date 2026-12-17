@@ -1,5 +1,7 @@
 package com.foodorder.payment;
 
+import com.foodorder.config.AppConfig;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
@@ -22,7 +24,10 @@ public class WalletProviderAdapter implements PaymentGateway {
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException("Payment amount cannot have fractions smaller than one paisa", e);
         }
-        boolean approved = "SUCCESS".equals(mockWalletClient.sendMoney("INR", amountString));
+        boolean approved = "SUCCESS".equals(mockWalletClient.sendMoney(
+                AppConfig.INSTANCE.currencyCode(),
+                amountString
+        ));
         return new PaymentResult(approved,
                 approved ? "Wallet payment approved" : "Wallet payment declined");
     }

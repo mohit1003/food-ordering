@@ -12,12 +12,16 @@ import com.foodorder.pricing.DiscountStrategy;
 import com.foodorder.pricing.FlatDiscountStrategy;
 import com.foodorder.pricing.NoDiscountStrategy;
 import com.foodorder.pricing.PercentageDiscountStrategy;
-import com.foodorder.service.CheckoutFacade;
-import com.foodorder.service.CheckoutResult;
-import com.foodorder.service.OrderService;
+import com.foodorder.config.AppConfig;
 import com.foodorder.refund.RefundResult;
 import com.foodorder.refund.RefundService;
 import com.foodorder.refund.UserRole;
+import com.foodorder.receipt.CustomerReceiptPrinter;
+import com.foodorder.receipt.KitchenReceiptPrinter;
+import com.foodorder.receipt.OrderReceiptPrinter;
+import com.foodorder.service.CheckoutFacade;
+import com.foodorder.service.CheckoutResult;
+import com.foodorder.service.OrderService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +37,12 @@ public class FoodOrderingCli {
     private final CartCommandHistory cartCommandHistory = new CartCommandHistory();
     private final Scanner input = new Scanner(System.in);
 
+    private final AppConfig config = AppConfig.INSTANCE;
+    private final OrderReceiptPrinter customerReceiptPrinter =
+            new CustomerReceiptPrinter(System.out);
+    private final OrderReceiptPrinter kitchenReceiptPrinter =
+            new KitchenReceiptPrinter(System.out);
+
     public FoodOrderingCli(OrderService service, CheckoutFacade checkoutFacade,
                            List<PaymentOption> paymentOptions, RefundService refundService) {
         this.service = Objects.requireNonNull(service, "Order service is required");
@@ -45,25 +55,30 @@ public class FoodOrderingCli {
     }
 
     public void run() {
-        System.out.println("Welcome to Food Ordering Simulator! Prices are in INR.");
+        System.out.printf(
+                "Welcome to %s! Prices are in %s.%n",
+                config.appName(),
+                config.currencyCode()
+        );
         while (true) {
-            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n7. Remove cart line\n8. Undo cart action\n9. Refund order\n10. Add meal bundle\n0. Exit");
+            System.out.println("\n1. View menu\n2. Add item\n3. View cart\n4. Place order\n5. Find order\n6. Update order status\n7. Remove cart line\n8. Undo cart action\n9. Refund order\n10. Add meal bundle\n11. Print kitchen ticket\n0. Exit");
             System.out.print("> ");
             if (!input.hasNextLine()) return;
             try {
                 switch (input.nextLine().trim()) {
-                    case "1" -> service.menu().forEach(item ->
-                            System.out.printf("%d. %s — INR %.2f%n", item.id(), item.name(), item.price()));
+                    case "1" -> System.out.println(
+                            service.menuStructure().render(config, 0)
+                    );
                     case "2" -> addItem();
                     case "3" -> {
                         printItems(cart.items());
-                        System.out.printf("Total: INR %.2f%n", cart.total());
+                        System.out.printf("Total: %s%n", config.formatMoney(cart.total()));
                     }
                     case "4" -> {
                         Order order = checkout();
                         if (order != null) {
                             cartCommandHistory.clear();
-                            printOrder(order);
+                            customerReceiptPrinter.print(order);
                         }
                     }
                     case "5" -> findOrder();
@@ -72,6 +87,7 @@ public class FoodOrderingCli {
                     case "8" -> undoCartAction();
                     case "9" -> refundOrder();
                     case "10" -> addMealBundle();
+                    case "11" -> printKitchenTicket();
                     case "0" -> { return; }
                     default -> System.out.println("Choose an option from the menu.");
                 }
@@ -92,7 +108,7 @@ public class FoodOrderingCli {
                 yield new PercentageDiscountStrategy(new BigDecimal(input.nextLine().trim()));
             }
             case "2" -> {
-                System.out.print("Discount amount (INR): ");
+                System.out.printf("Discount amount (%s): ", config.currencyCode());
                 yield new FlatDiscountStrategy(new BigDecimal(input.nextLine().trim()));
             }
             default -> throw new IllegalArgumentException("Choose 0, 1, or 2 for the discount");
@@ -184,7 +200,8 @@ public class FoodOrderingCli {
         System.out.print("Quantity: ");
         int quantity = Integer.parseInt(input.nextLine().trim());
         cartCommandHistory.execute(new AddItemCommand(cart, meal, quantity));
-        System.out.printf("Added %s to cart for INR %.2f each.%n", meal.name(), meal.price());
+        System.out.printf("Added %s to cart for %s each.%n",
+                meal.name(), config.formatMoney(meal.price()));
     }
 
     private void removeCartLine() {
@@ -204,7 +221,7 @@ public class FoodOrderingCli {
         if (cartCommandHistory.undo()) {
             System.out.println("Last cart action undone.");
             printItems(cart.items());
-            System.out.printf("Total: INR %.2f%n", cart.total());
+            System.out.printf("Total: %s%n", config.formatMoney(cart.total()));
         } else {
             System.out.println("There is no cart action to undo.");
         }
@@ -218,7 +235,15 @@ public class FoodOrderingCli {
     private void findOrder() {
         System.out.print("Order UUID: ");
         service.findOrder(UUID.fromString(input.nextLine().trim()))
-                .ifPresentOrElse(this::printOrder, () -> System.out.println("Order not found."));
+                .ifPresentOrElse(customerReceiptPrinter::print,
+                        () -> System.out.println("Order not found."));
+    }
+
+    private void printKitchenTicket() {
+        System.out.print("Order UUID: ");
+        service.findOrder(UUID.fromString(input.nextLine().trim()))
+                .ifPresentOrElse(kitchenReceiptPrinter::print,
+                        () -> System.out.println("Order not found."));
     }
 
     private void updateOrderStatus() {
@@ -252,7 +277,7 @@ public class FoodOrderingCli {
             return;
         }
 
-        System.out.print("Refund amount (INR): ");
+        System.out.printf("Refund amount (%s): ", config.currencyCode());
         BigDecimal amount = new BigDecimal(input.nextLine().trim());
         UserRole requesterRole = selectRefundRole();
         RefundResult result = refundService.refund(order, amount, requesterRole);
@@ -270,27 +295,9 @@ public class FoodOrderingCli {
         };
     }
 
-    private void printOrder(Order order) {
-        System.out.println("Order: " + order.id());
-        System.out.println("Status: " + order.status());
-        if (order.customerName() != null) {
-            System.out.println("Customer: " + order.customerName());
-        }
-        if (order.contactPerson() != null) {
-            System.out.println("Contact: " + order.contactPerson());
-        }
-        if (order.deliveryInstructions() != null) {
-            System.out.println("Delivery instructions: " + order.deliveryInstructions());
-        }
-        printItems(order.items());
-        System.out.printf("Subtotal: INR %.2f%n", order.subtotal());
-        System.out.printf("Discount: INR %.2f%n", order.discount());
-        System.out.printf("Total: INR %.2f%n", order.total());
-    }
-
     private void printItems(java.util.List<CartItem> items) {
         if (items.isEmpty()) System.out.println("No items yet.");
-        items.forEach(line -> System.out.printf("%s x%d — INR %.2f%n",
-                line.item().name(), line.quantity(), line.subtotal()));
+        items.forEach(line -> System.out.printf("%s x%d — %s%n",
+                line.item().name(), line.quantity(), config.formatMoney(line.subtotal())));
     }
 }

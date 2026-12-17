@@ -11,10 +11,13 @@ import java.math.BigDecimal;
 public class CheckoutFacade {
 
     private final OrderService orderService;
+    private final CheckoutValidationHandler validationChain;
 
 
     public CheckoutFacade(OrderService orderService) {
         this.orderService = orderService;
+        this.validationChain = new CartNotEmptyHandler();
+        this.validationChain.linkWith(new DiscountStrategyValidationHandler());
     }
 
     public CheckoutResult checkout(
@@ -25,9 +28,9 @@ public class CheckoutFacade {
             String contactPerson,
             String deliveryInstructions) {
 
-        if(cart.isEmpty()) {
-            throw new IllegalArgumentException("Your cart is empty");
-        }
+        validationChain.handle(
+                new CheckoutValidationRequest(cart, discountStrategy)
+        );
 
         BigDecimal subTotaal = cart.total();
         BigDecimal discount = discountStrategy.calculateDiscount(subTotaal);

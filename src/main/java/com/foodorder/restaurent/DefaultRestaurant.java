@@ -1,6 +1,7 @@
 package com.foodorder.restaurent;
 
 import com.foodorder.model.MenuItem;
+import com.foodorder.model.MenuAddOn;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -11,20 +12,20 @@ public class DefaultRestaurant extends Restaurant{
         super(List.of(
                 new MenuItemSpec(
                         1, "Burger", new BigDecimal("120.00"),
-                        List.of(com.foodorder.model.MenuAddOn.CHEESE,
-                                com.foodorder.model.MenuAddOn.EXTRA_PATTY)),
+                        List.of(MenuAddOn.CHEESE, MenuAddOn.EXTRA_PATTY),
+                        MenuCategory.MAIN),
                 new MenuItemSpec(
                         2, "Pizza", new BigDecimal("250.00"),
-                        List.of(com.foodorder.model.MenuAddOn.CHEESE)),
+                        List.of(MenuAddOn.CHEESE), MenuCategory.MAIN),
                 new MenuItemSpec(
                         3, "Fries", new BigDecimal("80.00"),
-                        List.of(com.foodorder.model.MenuAddOn.PERIPERI)),
+                        List.of(MenuAddOn.PERIPERI), MenuCategory.SIDE),
                 new MenuItemSpec(
                         4, "Sandwich", new BigDecimal("100.00"),
-                        List.of(com.foodorder.model.MenuAddOn.CHEESE)),
+                        List.of(MenuAddOn.CHEESE), MenuCategory.MAIN),
                 new MenuItemSpec(
                         5, "Lemonade", new BigDecimal("50.00"),
-                        List.of())
+                        List.of(), MenuCategory.DRINK)
         ));
     }
 

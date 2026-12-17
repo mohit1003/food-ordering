@@ -8,6 +8,7 @@ import com.foodorder.payment.MockCardProcessor;
 import com.foodorder.payment.MockWalletClient;
 import com.foodorder.payment.PaymentOption;
 import com.foodorder.payment.WalletProviderAdapter;
+import com.foodorder.pricing.NoDiscountStrategy;
 import com.foodorder.service.CheckoutFacade;
 import com.foodorder.refund.AdminRefundProxy;
 import com.foodorder.refund.RefundServiceImpl;
@@ -24,6 +25,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class FoodOrderingCliTest {
+    @Test
+    void menuOptionDisplaysCategoriesAndItems() {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        var output = new ByteArrayOutputStream();
+        var input = new ByteArrayInputStream("1\n0\n".getBytes(StandardCharsets.UTF_8));
+
+        try {
+            System.setIn(input);
+            System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+            newCli().run();
+
+            String displayed = output.toString(StandardCharsets.UTF_8);
+            assertTrue(displayed.contains("Mains"));
+            assertTrue(displayed.contains("Sides"));
+            assertTrue(displayed.contains("Drinks"));
+            assertTrue(displayed.contains("1. Burger — INR 120.00"));
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+        }
+    }
+
     @Test
     void addItemFlowOffersDecoratorsAndDisplaysCustomizedDiscountedOrder() {
         InputStream originalIn = System.in;
@@ -149,6 +174,40 @@ class FoodOrderingCliTest {
             String displayed = output.toString(StandardCharsets.UTF_8);
             assertTrue(displayed.contains("Error: Cannot dispatch an order in PLACED state"));
             assertTrue(displayed.contains("Status: PLACED"));
+        } finally {
+            System.setIn(originalIn);
+            System.setOut(originalOut);
+        }
+    }
+
+    @Test
+    void cliPrintsAKitchenTicketForAnExistingOrder() {
+        InputStream originalIn = System.in;
+        PrintStream originalOut = System.out;
+        var output = new ByteArrayOutputStream();
+        var orderService = new OrderService();
+        var cart = new Cart();
+        cart.add(orderService.findMenuItem(1), 2);
+        var order = orderService.placeOrder(
+                cart,
+                new NoDiscountStrategy(),
+                "Asha",
+                "555-0100",
+                "Leave at reception"
+        );
+        var input = new ByteArrayInputStream(("11\n" + order.id() + "\n0\n")
+                .getBytes(StandardCharsets.UTF_8));
+
+        try {
+            System.setIn(input);
+            System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+            newCli(orderService, approvedPaymentOptions()).run();
+
+            String displayed = output.toString(StandardCharsets.UTF_8);
+            assertTrue(displayed.contains("KITCHEN TICKET"));
+            assertTrue(displayed.contains("Burger x2"));
+            assertTrue(displayed.contains("Instructions: Leave at reception"));
         } finally {
             System.setIn(originalIn);
             System.setOut(originalOut);

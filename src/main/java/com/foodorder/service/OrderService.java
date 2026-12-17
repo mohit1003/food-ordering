@@ -27,6 +27,10 @@ public class OrderService {
         return restaurant.menu();
     }
 
+    public MenuComponent menuStructure() {
+        return restaurant.menuStructure();
+    }
+
     public MenuItem findMenuItem(int id) {
         return menu().stream().filter(item -> item.id() == id).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Menu item not found"));
